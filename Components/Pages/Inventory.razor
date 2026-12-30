@@ -1,0 +1,362 @@
+@page "/" 
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Mvc
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Models
+@using MudBlazor
+<MudDialogProvider/>
+@inject IDbContextFactory<InventarioContext> DbFactory
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject ILogger<Inventory> Logger
+<PageTitle>Inventory</PageTitle>
+
+<style>
+    .button-container {
+        display: flex;
+        gap: 30px;
+        margin-bottom: 35px;
+    }
+    .btn_add {
+        background-color: #4CAF50;
+        padding: 10px 20px;
+        color: white;
+        border-radius: 4px;
+         /* Green */
+    }
+    .btn_add:hover {
+        background-color: #45a049; /* Darker green */
+    }
+    .inventory-actions {
+        display: flex;
+        gap: 4px;
+        justify-content: center;
+    }
+    .btn-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border: none;
+        background: transparent;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background-color .15s ease, color .15s ease;
+    }
+    .btn-icon i {
+        font-size: 1rem;
+        color: #6c757d;
+        transition: color .15s ease;
+    }
+    .btn-icon-edit:hover {
+        background-color: rgba(33, 150, 243, .12);
+    }
+    .btn-icon-edit:hover i {
+        color: #2196F3;
+    }
+    .btn-icon-delete:hover {
+        background-color: rgba(244, 67, 54, .12);
+    }
+    .btn-icon-delete:hover i {
+        color: #f44336;
+    }
+    .inventory-shell {  
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .inventory-table {
+        display: flex;
+        flex-direction: column;
+        padding: 10px;
+        background-color: #f8f9fa;
+        border-radius: 5px;
+    }
+
+    .inventory-header {
+        font-weight: 600;
+        border-bottom: 1px solid #dee2e6;
+        padding-bottom: 8px;
+        margin-bottom: 4px;
+    }
+
+    .inventory-row {
+        border-bottom: 1px solid #e9ecef;
+    }
+
+    .inventory-row:hover {
+        background-color: #eef2f6;
+    }
+
+    .inventory-cell,
+    .inventory-header > div {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+
+</style>
+
+
+<div class="container mt-4">
+    <div class = "d-flex justify-content-between align-items-center mb-4 p-3 bg-white shadow-sm rounded-3">
+        <h4 class = "inventory-title mb-0"><i class="bi bi-box-seam me-2"></i>Inventario</h4>
+        <small class="text-muted">Gestión de inventario</small>
+    </div>
+
+    <EditForm  Model="nuevoProducto" OnValidSubmit="OnGuardarProducto"
+              OnInvalidSubmit="OnFormularioInvalido"
+              class="row g-3 align-items-end mb-4 p-3 bg-white shadow-sm rounded-3">
+        <DataAnnotationsValidator />
+        <div class="col-md-3">
+            <label class="form-label">Nombre</label>
+            <InputText @bind-Value="nuevoProducto.Nombre" class="form-control" />
+            <ValidationMessage For="() => nuevoProducto.Nombre" class="text-danger" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">Precio</label>
+            <InputNumber @bind-Value="nuevoProducto.Precio" step="0.01" class="form-control" />
+            <ValidationMessage For="() => nuevoProducto.Precio" class="text-danger" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">Stock</label>
+            <InputNumber @bind-Value="nuevoProducto.Stock" class="form-control" />
+            <ValidationMessage For="() => nuevoProducto.Stock" class="text-danger" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Categoría</label>
+            <InputText @bind-Value="nuevoProducto.Categoria" class="form-control" />
+            <ValidationMessage For="() => nuevoProducto.Categoria" class="text-danger" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">Fecha de ingreso</label>
+            <InputDate @bind-Value="nuevoProducto.FechaIngreso" class="form-control" />
+            <ValidationMessage For="() => nuevoProducto.FechaIngreso" class="text-danger" />
+        </div>
+        <div class="col-12 button-container">
+            <button type="submit" class="btn_add">
+                @(editandoId is null ? "Agregar producto" : "Actualizar producto")
+            </button>
+            @if (editandoId is not null)
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+            }
+        </div>
+    </EditForm>
+
+    <div class="inventory-shell">
+        <div class="inventory-table">
+            <div class="row g-0 inventory-header align-items-center">
+                <div class="col-md-1 px-3">ID</div>
+                <div class="col-md-3 px-3">Nombre del Artículo</div>
+                <div class="col-md-2 px-3">Precio</div>
+                <div class="col-md-1 px-3">Stock</div>
+                <div class="col-md-2 px-3">Categoría</div>
+                <div class="col-md-2 px-3">Fecha de Ingreso</div>
+                <div class="col-md-1 px-3 text-center">Acciones</div>
+            </div>
+            @if (productos != null && productos.Count > 0)
+            {
+                @foreach (var producto in productos)
+                {
+                    <div class="row g-0 inventory-row align-items-center">
+                        <div class="col-md-1 px-3 inventory-cell">@producto.Id</div>
+                        <div class="col-md-3 px-3 inventory-cell">@producto.Nombre</div>
+                        <div class="col-md-2 px-3 inventory-cell">@producto.Precio?.ToString("C")</div>
+                        <div class="col-md-1 px-3 inventory-cell">@producto.Stock</div>
+                        <div class="col-md-2 px-3 inventory-cell">@producto.Categoria</div>
+                        <div class="col-md-2 px-3 inventory-cell">@producto.FechaIngreso?.ToShortDateString()</div>
+                        <div class="col-md-1 px-3">
+                            <div class="inventory-actions">
+
+                                <button class="btn-icon btn-icon-edit" title="Editar" @onclick="() => OnEditar(producto)">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn-icon btn-icon-delete" title="Eliminar" @onclick="() => OnEliminar(producto)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+            else if (cargando)
+            {
+                <div class="row g-0 inventory-row align-items-center">
+                    <div class="col-12 px-3 py-3 text-center">Cargando productos...</div>
+                </div>
+            }
+            else
+            {
+                <div class="row g-0 inventory-row align-items-center">
+                    <div class="col-12 px-3 py-3 text-center">No hay productos registrados.</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Producto> productos = new List<Producto>();
+    private Producto nuevoProducto = new Producto();
+    private int? editandoId;
+    private bool cargando = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProductos();
+    }
+
+
+
+
+    public async Task<List<Producto>> LoadProductos()
+    {
+        try
+        {
+            cargando = true;
+            await using var db = await DbFactory.CreateDbContextAsync();
+            productos = await db.Productos.AsNoTracking().ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error al cargar los productos.");
+            Snackbar.Add("No se pudieron cargar los productos.", Severity.Error);
+        }
+        finally
+        {
+            cargando = false;
+        }
+
+        return productos;
+    }
+
+    public async Task AddProducto(Producto producto)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Productos.Add(producto);
+        await db.SaveChangesAsync();
+        await LoadProductos();
+    }
+
+    public async Task UpdateProducto(Producto producto)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Attach(producto);
+
+        var entry = db.Entry(producto);
+        entry.Property(p => p.Nombre).IsModified = true;
+        entry.Property(p => p.Precio).IsModified = true;
+        entry.Property(p => p.Stock).IsModified = true;
+        entry.Property(p => p.Categoria).IsModified = true;
+        entry.Property(p => p.FechaIngreso).IsModified = true;
+
+        await db.SaveChangesAsync();
+        await LoadProductos();
+    }
+
+    public async Task DeleteProducto(Producto producto)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Productos.Remove(producto);
+        await db.SaveChangesAsync();
+        await LoadProductos();
+    }
+
+    private async Task OnGuardarProducto()
+    {
+        try
+        {
+            if (editandoId is int id)
+            {
+                nuevoProducto.Id = id;
+                await UpdateProducto(nuevoProducto);
+                editandoId = null;
+                Snackbar.Add("Producto actualizado.", Severity.Success);
+            }
+            else
+            {
+                await AddProducto(nuevoProducto);
+                Snackbar.Add("Producto agregado.", Severity.Success);
+            }
+
+            nuevoProducto = new Producto();
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            Logger.LogWarning(ex, "Conflicto de concurrencia al guardar el producto.");
+            Snackbar.Add("El producto fue modificado por otro usuario. Se recargaron los datos.", Severity.Warning);
+            editandoId = null;
+            nuevoProducto = new Producto();
+            await LoadProductos();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error al guardar el producto.");
+            Snackbar.Add("No se pudo guardar el producto.", Severity.Error);
+        }
+    }
+
+    private void OnFormularioInvalido()
+    {
+        Snackbar.Add("Revisá los campos obligatorios.", Severity.Warning);
+    }
+
+    private void OnEditar(Producto producto)
+    {
+        editandoId = producto.Id;
+        nuevoProducto = new Producto
+        {
+            Id = producto.Id,
+            Nombre = producto.Nombre,
+            Precio = producto.Precio,
+            Stock = producto.Stock,
+            Categoria = producto.Categoria,
+            FechaIngreso = producto.FechaIngreso,
+            RowVersion = producto.RowVersion
+        };
+    }
+
+    private async Task OnEliminar(Producto producto)
+    {
+        var confirmacion = await DialogService.ShowMessageBoxAsync(
+            "Eliminar producto",
+            $"¿Seguro que querés eliminar \"{producto.Nombre}\"?",
+            yesText: "Eliminar",
+            cancelText: "Cancelar");
+
+        if (confirmacion != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await DeleteProducto(producto);
+            Snackbar.Add("Producto eliminado.", Severity.Success);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            Logger.LogWarning(ex, "Conflicto de concurrencia al eliminar el producto {Id}.", producto.Id);
+            Snackbar.Add("El producto ya fue modificado o eliminado por otro usuario.", Severity.Warning);
+            await LoadProductos();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error al eliminar el producto {Id}.", producto.Id);
+            Snackbar.Add("No se pudo eliminar el producto.", Severity.Error);
+        }
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        nuevoProducto = new Producto();
+    }
+}
